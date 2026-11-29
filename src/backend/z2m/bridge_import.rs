@@ -12,6 +12,7 @@ use hue::api::{
     Room, RoomArchetype, RoomMetadata, Scene, SceneActive, SceneMetadata, SceneRecall, SceneStatus,
     Stub, Taurus, ZigbeeConnectivity, ZigbeeConnectivityStatus,
 };
+use hue::devicedb::gradient_segments;
 use hue::scene_icons;
 use z2m::api::ExposeLight;
 use z2m::convert::{
@@ -82,11 +83,13 @@ impl Z2mBackend {
             light.effects_v2 = Some(LightEffectsV2::all());
         }
 
+        let segment_count = gradient_segments(apidev.model_id.as_deref().unwrap_or_default());
+
         let segments = if gradient.is_some() {
             EntertainmentSegments {
                 configurable: false,
                 max_segments: 10,
-                segments: (0..7)
+                segments: (0..segment_count)
                     .map(|x| EntertainmentSegment {
                         start: x,
                         length: 1,

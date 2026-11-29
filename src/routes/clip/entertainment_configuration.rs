@@ -57,6 +57,44 @@ pub const POSITIONS: &[Position] = &[
     },
 ];
 
+/// Position of one segment of a gradient light strip.
+///
+/// A strip with the default number of segments uses [`POSITIONS`].
+///
+/// For all other strips, the segments are put at equal distances on a path
+/// around a monitor: up the left side, along the top, and down the right side.
+/// The path has the same outline as [`POSITIONS`].
+#[must_use]
+pub fn gradient_position(index: usize, count: usize) -> Position {
+    // length of each side and of the top of the path, as a ratio. These values
+    // fit a monitor with an aspect ratio of 21:9.
+    const SIDE: f64 = 0.43;
+    const TOP: f64 = 1.0;
+    const TOTAL: f64 = 2.0 * SIDE + TOP;
+
+    // outline of the path, in entertainment area coordinates
+    const X: f64 = 0.4;
+    const Z: f64 = 0.4;
+
+    if count == POSITIONS.len() {
+        return POSITIONS[index % POSITIONS.len()].clone();
+    }
+
+    // distance from the start of the path to the center of the segment
+    #[allow(clippy::cast_precision_loss)]
+    let dist = (index as f64 + 0.5) / (count.max(1) as f64) * TOTAL;
+
+    let (x, z) = if dist < SIDE {
+        (-X, (2.0 * Z).mul_add(dist / SIDE, -Z))
+    } else if dist < SIDE + TOP {
+        ((2.0 * X).mul_add((dist - SIDE) / TOP, -X), Z)
+    } else {
+        (X, (2.0 * Z).mul_add(-(dist - SIDE - TOP) / SIDE, Z))
+    };
+
+    Position { x, y: 0.8, z }
+}
+
 pub async fn post_resource(state: &AppState, req: Value) -> ApiV2Result {
     let new: EntertainmentConfigurationNew = serde_json::from_value(req)?;
 
@@ -131,7 +169,7 @@ fn make_channels(
             for index in 0..segs.segments.len() {
                 channels.push(EntertainmentConfigurationChannels {
                     channel_id,
-                    position: POSITIONS[index % POSITIONS.len()].clone(),
+                    position: gradient_position(index, segs.segments.len()),
                     members: vec![EntertainmentConfigurationStreamMembers {
                         service: location.service,
                         index: u16::try_from(index)?,
@@ -271,4 +309,45 @@ pub async fn put_resource_id(state: &AppState, rlink: ResourceLink, put: Value) 
     drop(lock);
 
     V2Reply::ok(rlink)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{POSITIONS, gradient_position};
+
+    #[test]
+    fn gradient_position_default_count() {
+        for (index, pos) in POSITIONS.iter().enumerate() {
+            let res = gradient_position(index, POSITIONS.len());
+            assert_eq!((res.x, res.y, res.z), (pos.x, pos.y, pos.z));
+        }
+    }
+
+    #[test]
+    fn gradient_position_ten_segments() {
+        let res: Vec<_> = (0..10).map(|index| gradient_position(index, 10)).collect();
+
+        // each segment has its own position
+        for (a, pa) in res.iter().enumerate() {
+            for pb in &res[a + 1..] {
+                assert!(
+                    (pa.x, pa.z) != (pb.x, pb.z),
+                    "segment {a} shares a position with a later segment"
+                );
+            }
+        }
+
+        // the strip goes from the left side to the right side
+        for pair in res.windows(2) {
+            assert!(pair[0].x <= pair[1].x);
+        }
+        assert!(res[0].x < 0.0);
+        assert!(res[9].x > 0.0);
+
+        // all positions stay inside the area of the default positions
+        for pos in &res {
+            assert!((-0.4..=0.4).contains(&pos.x));
+            assert!((-0.4..=0.4).contains(&pos.z));
+        }
+    }
 }

@@ -99,10 +99,31 @@ pub fn hardware_platform_type(model_id: &str) -> Option<&'static str> {
     product_data(model_id).and_then(|pd| pd.hardware_platform_type)
 }
 
+/// Number of entertainment segments of a gradient light, when the model is not
+/// known.
+pub const DEFAULT_GRADIENT_SEGMENTS: u32 = 7;
+
+/// Number of entertainment segments of a gradient light.
+///
+/// A segment that has no entry in the entertainment stream does not follow the
+/// stream. Thus a value that is too small leaves the end of a light strip on
+/// its last color.
+#[must_use]
+pub fn gradient_segments(model_id: &str) -> u32 {
+    match model_id {
+        // Hue Play gradient lightstrip for PC, 32-34 inch
+        "LCX006" => 10,
+        _ => DEFAULT_GRADIENT_SEGMENTS,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::api::DeviceArchetype;
-    use crate::devicedb::{hardware_platform_type, product_archetype, product_data};
+    use crate::devicedb::{
+        DEFAULT_GRADIENT_SEGMENTS, gradient_segments, hardware_platform_type, product_archetype,
+        product_data,
+    };
 
     #[test]
     fn lookup_spf() {
@@ -120,5 +141,19 @@ mod tests {
     #[test]
     fn lookup_platform_type() {
         assert_eq!(hardware_platform_type("LCX001").unwrap(), "100b-118",);
+    }
+
+    #[test]
+    fn gradient_segments_default() {
+        assert_eq!(gradient_segments("LCX005"), DEFAULT_GRADIENT_SEGMENTS);
+        assert_eq!(
+            gradient_segments("no-such-model"),
+            DEFAULT_GRADIENT_SEGMENTS
+        );
+    }
+
+    #[test]
+    fn gradient_segments_lcx006() {
+        assert_eq!(gradient_segments("LCX006"), 10);
     }
 }
